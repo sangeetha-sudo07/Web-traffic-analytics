@@ -1,0 +1,151 @@
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import os
+
+# =====================================
+# TASK 3: WEB TRAFFIC ANALYTICS
+# =====================================
+
+SESSION_FILE = "web_sessions.csv"
+PAGE_FILE = "page_views.csv"
+
+if not os.path.exists(SESSION_FILE) or not os.path.exists(PAGE_FILE):
+    print("Please place web_sessions.csv and page_views.csv in this folder.")
+    raise SystemExit
+
+sessions = pd.read_csv(SESSION_FILE)
+pages = pd.read_csv(PAGE_FILE)
+
+sessions.columns = sessions.columns.str.strip().str.lower()
+pages.columns = pages.columns.str.strip().str.lower()
+
+print("\n========== WEB TRAFFIC ANALYSIS ==========")
+
+# STEP 1: CHECK REQUIRED COLUMNS
+session_required = [
+    "user_id", "session_id", "source",
+    "device", "engagement_time"
+]
+
+page_required = ["page", "session_id"]
+
+for col in session_required:
+    if col not in sessions.columns:
+        print("Missing session column:", col)
+        raise SystemExit
+
+for col in page_required:
+    if col not in pages.columns:
+        print("Missing page column:", col)
+        raise SystemExit
+
+# STEP 2: CLEAN DATA
+sessions = sessions.drop_duplicates()
+pages = pages.drop_duplicates()
+
+sessions["engagement_time"] = pd.to_numeric(
+    sessions["engagement_time"], errors="coerce"
+).fillna(0)
+
+sessions["device"] = sessions["device"].astype(str).str.strip().str.title()
+sessions["source"] = sessions["source"].astype(str).str.strip()
+
+# STEP 3: KEY METRICS
+users = sessions["user_id"].nunique()
+total_sessions = sessions["session_id"].nunique()
+page_views = len(pages)
+
+average_engagement = sessions["engagement_time"].mean()
+
+if "engaged" in sessions.columns:
+    engaged = sessions["engaged"].astype(str).str.lower().isin(
+        ["true", "yes", "1"]
+    ).sum()
+    engagement_rate = engaged / len(sessions) * 100
+elif "bounce" in sessions.columns:
+    bounced = sessions["bounce"].astype(str).str.lower().isin(
+        ["true", "yes", "1"]
+    ).sum()
+    engagement_rate = 100 - bounced / len(sessions) * 100
+else:
+    engagement_rate = None
+
+print("\n========== KEY METRICS ==========")
+print("Total Users:", users)
+print("Total Sessions:", total_sessions)
+print("Total Page Views:", page_views)
+print("Average Engagement Time:", round(average_engagement, 2))
+
+if engagement_rate is not None:
+    print("Engagement Rate:", round(engagement_rate, 2), "%")
+else:
+    print("Engagement Rate: Not available in source data")
+
+# STEP 4: TOP FIVE PAGES
+top_pages = pages["page"].value_counts().head(5)
+
+print("\n========== TOP FIVE PAGES ==========")
+print(top_pages)
+
+# STEP 5: TOP THREE TRAFFIC SOURCES
+top_sources = sessions["source"].value_counts().head(3)
+
+print("\n========== TOP THREE TRAFFIC SOURCES ==========")
+print(top_sources)
+
+# STEP 6: DEVICE COMPARISON
+device_users = sessions.groupby("device")["user_id"].nunique()
+
+print("\n========== DEVICE COMPARISON ==========")
+print(device_users)
+
+# STEP 7: VISITOR JOURNEY
+journey = sessions.merge(
+    pages[["session_id", "page"]],
+    on="session_id",
+    how="inner"
+)
+
+print("\n========== VISITOR JOURNEY ==========")
+print(journey[["session_id", "page"]].head(20))
+
+# STEP 8: CHART 1 - TOP PAGES
+plt.figure(figsize=(8, 5))
+top_pages.plot(kind="bar")
+plt.title("Top 5 Most Visited Pages")
+plt.xlabel("Page")
+plt.ylabel("Page Views")
+plt.xticks(rotation=30, ha="right")
+plt.tight_layout()
+plt.savefig("traffic_top_pages.png")
+plt.show()
+
+# STEP 9: CHART 2 - TRAFFIC SOURCES
+plt.figure(figsize=(8, 5))
+top_sources.plot(kind="bar")
+plt.title("Top 3 Traffic Sources")
+plt.xlabel("Source")
+plt.ylabel("Sessions")
+plt.tight_layout()
+plt.savefig("traffic_sources.png")
+plt.show()
+
+# STEP 10: CHART 3 - DEVICE COMPARISON
+plt.figure(figsize=(7, 5))
+device_users.plot(kind="bar")
+plt.title("Mobile and Desktop Users")
+plt.xlabel("Device")
+plt.ylabel("Unique Users")
+plt.tight_layout()
+plt.savefig("traffic_devices.png")
+plt.show()
+
+# STEP 11: SAVE REPORTS
+top_pages.to_csv("top_pages.csv")
+top_sources.to_csv("top_sources.csv")
+device_users.to_csv("device_comparison.csv")
+journey.to_csv("visitor_journey.csv", index=False)
+
+print("\nWeb Traffic Analysis Completed!")
+print("All charts and reports saved successfully.")
